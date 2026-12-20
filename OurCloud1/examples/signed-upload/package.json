@@ -1,0 +1,13 @@
+{
+  "name": "ourcloud-signed-upload-example",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env server.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "ourcloud-sdk": "github:Yashas4127/ourcloud-sdk"
+  }
+}

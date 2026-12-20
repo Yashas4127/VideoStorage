@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OurCloud signed upload</title>
+  </head>
+  <body>
+    <h1>OurCloud signed upload</h1>
+    <input id="file" type="file">
+    <button id="upload" type="button">Upload</button>
+    <pre id="output">Choose a file.</pre>
+
+    <script>
+      const fileInput = document.querySelector('#file');
+      const uploadButton = document.querySelector('#upload');
+      const output = document.querySelector('#output');
+
+      async function sha256(file) {
+        const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+        return Array.from(new Uint8Array(digest))
+          .map((byte) => byte.toString(16).padStart(2, '0'))
+          .join('');
+      }
+
+      uploadButton.addEventListener('click', async () => {
+        const file = fileInput.files[0];
+        if (!file) {
+          output.textContent = 'Choose a file first.';
+          return;
+        }
+
+        try {
+          output.textContent = 'Creating signed URL...';
+          const urlResponse = await fetch('/api/signed-upload-url', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ maxBytes: file.size, expiresInSeconds: 3600 }),
+          });
+          const urlResult = await urlResponse.json();
+          if (!urlResponse.ok) throw new Error(urlResult.error || 'Could not create signed URL');
+
+          output.textContent = 'Starting upload...';
+          const startResponse = await fetch(urlResult.signedUploadUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ totalSize: file.size }),
+          });
+          const startResult = await startResponse.json();
+          if (!startResponse.ok) throw new Error(startResult.error || 'Could not start upload');
+
+          output.textContent = 'Uploading file...';
+          const checksum = await sha256(file);
+          const putResponse = await fetch(urlResult.signedUploadUrl, {
+            method: 'PUT',
+            headers: { 'X-Checksum-SHA256': checksum },
+            body: file,
+          });
+          const putResult = await putResponse.json();
+          if (!putResponse.ok) throw new Error(putResult.error || 'Upload failed');
+
+          output.textContent = JSON.stringify({
+            publicId: urlResult.publicId,
+            startStatus: startResponse.status,
+            startResult,
+            putStatus: putResponse.status,
+            putResult,
+          }, null, 2);
+        } catch (error) {
+          output.textContent = `Error: ${error.message}`;
+        }
+      });
+    </script>
+  </body>
+</html>
